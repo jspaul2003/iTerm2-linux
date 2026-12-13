@@ -1,0 +1,95 @@
+/* Use iTerm2 Regular's charcoal surround. Terminals draw their own palettes. */
+window.iterm {
+  --window-bg-color: #15191f;
+  --window-fg-color: #e2e5ea;
+  --headerbar-bg-color: #23272e;
+  --headerbar-fg-color: #e2e5ea;
+  --headerbar-backdrop-color: #20242a;
+  --headerbar-shade-color: rgba(0, 0, 0, 0.26);
+  --accent-bg-color: #376dd0;
+  --accent-color: #85baff;
+}
+
+window.iterm.light {
+  --window-bg-color: #fff;
+  --window-fg-color: #212328;
+  --headerbar-bg-color: #eceef2;
+  --headerbar-fg-color: #212328;
+  --headerbar-backdrop-color: #e8eaed;
+  --accent-color: #19589e;
+}
+
+headerbar.iterm-header {
+  min-height: 38px;
+  padding: 0 4px;
+  background: var(--headerbar-bg-color);
+  color: var(--headerbar-fg-color);
+  box-shadow: none;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.24);
+}
+
+.iterm-header button, .iterm-header menubutton > button {
+  min-width: 28px;
+  min-height: 28px;
+  margin: 3px 0;
+  padding: 0 3px;
+  border-radius: 7px;
+}
+
+.iterm-header .title { font-size: 0.94em; font-weight: 600; }
+.split-down image { transform: rotate(90deg); }
+
+tabbar.iterm-tabs {
+  background: var(--headerbar-bg-color);
+  font-size: 0.93em;
+}
+
+tabbar.iterm-tabs tab { min-height: 26px; }
+tabbar.iterm-tabs tab:checked { background: alpha(var(--window-fg-color), 0.12); }
+
+.pane vte-terminal { padding: 5px 7px; }
+.pane-title {
+  font-size: 0.88em;
+  min-height: 26px;
+  padding: 0 4px 0 48px;
+  color: alpha(var(--window-fg-color), 0.70);
+  background: var(--headerbar-bg-color);
+}
+
+.pane-title button { min-width: 20px; min-height: 20px; margin: 0; padding: 0; }
+.pane-title image { -gtk-icon-size: 13px; }
+.active > .pane-title {
+  color: var(--window-fg-color);
+  background: color-mix(in srgb, var(--headerbar-bg-color) 88%, var(--accent-color));
+  box-shadow: inset 0 -1px var(--accent-color);
+}
+
+.inactive-pane vte-terminal { opacity: 0.84; }
+.iterm paned > separator { background: alpha(var(--window-fg-color), 0.22); }
+.iterm paned > separator:hover { background: var(--accent-color); }
+
+.status-strip {
+  padding: 0 9px;
+  min-height: 25px;
+  font-size: 0.84em;
+  background: var(--headerbar-bg-color);
+  color: alpha(var(--window-fg-color), 0.80);
+  border-top: 1px solid rgba(0, 0, 0, 0.22);
+}
+
+.status-strip button, .status-strip menubutton > button {
+  min-height: 20px;
+  padding: 0 4px;
+  font-weight: 500;
+  border-radius: 4px;
+}
+.status-strip image { -gtk-icon-size: 13px; }
+.status-strip .branch { color: var(--accent-color); }
+.status-strip .error { color: var(--error-color); }
+.find-bar { background: var(--headerbar-bg-color); padding: 6px 10px; }
+.find-bar button { min-width: 26px; padding: 0 4px; }
+.quick { padding: 4px 14px 14px; }
+.quick row { border-radius: 8px; padding: 5px 10px; }
+.quick row:selected { background: var(--accent-bg-color); color: var(--accent-fg-color); }
+.quick .secondary { opacity: 0.75; font-size: 0.88em; }
+.shortcut-row { min-height: 34px; padding: 0 10px; }
