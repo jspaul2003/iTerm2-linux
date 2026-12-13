@@ -3,7 +3,8 @@ Version TBD (unreleased; built off master)
 Major New Features:
 - On Fedora, install the experimental Linux
   terminal with “make -C linux install”. Open
-  iTerm2 (Linux) from the applications menu.
+  iTerm2 (Linux) from the applications menu
+  and press Ctrl+Shift+/ to see its shortcuts.
 
 New Features:
 - A new Settings window. A sidebar lists every

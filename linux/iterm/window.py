@@ -8,9 +8,10 @@ from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import data, git_state
+from . import data, dialogs, git_state
+from .arrangements import validated
 from .identity import APP_ID
-from .keys import KEYS, SHIFT, shortcut
+from .keys import KEYS, SHIFT, SPLITS, load_splits, shortcut
 from .profiles import Settings, plain
 from .session import display_path
 from .tabs import Tab, balance
@@ -53,10 +54,21 @@ class App(Adw.Application):
         # as any pane or signal holds a weak reference to them.
         self.controllers = set()
         self.prefs = Settings(suite)
+        self.reload_splits()
         self.worker = ThreadPoolExecutor(2, thread_name_prefix="iterm-git")
         self.undo = deque(maxlen=15)
         GLib.set_application_name("iTerm2")
         GLib.set_prgname(APP_ID)
+
+    def reload_splits(self, window=None, _prop=None):
+        # A separate shortcut editor can update bindings while this app is open.
+        if window and not window.is_active():
+            return
+        try:
+            self.split_keys = load_splits(self.prefs)
+        except (OSError, ValueError, RecursionError):
+            # Fail open for shell input. Editing reports the original error.
+            self.split_keys = {}
 
     def do_window_added(self, window):
         Adw.Application.do_window_added(self, window)
@@ -108,6 +120,8 @@ class App(Adw.Application):
         window.present()
         if self.prefs.error:
             alert(window, "error", self.prefs.error)
+        elif opts.get("bind_split"):
+            dialogs.edit_split(window, "split-right")
         return 0
 
     def update(self):
@@ -156,6 +170,7 @@ class Window(Adw.ApplicationWindow):
         ]
         self.tabs.set_menu_model(menu(["rename", "new-tab"], ["move-left", "move-right"], ["close-tab"]))
         watch(self, "close-request", self.window_close)
+        watch(self, "notify::is-active", app.reload_splits)
         self.focus_handler = watch(self, "notify::focus-widget", self.focus_changed)
         keys = Gtk.EventControllerKey()
         keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
@@ -478,7 +493,8 @@ class Window(Adw.ApplicationWindow):
             self.mru.clear()
 
     def key_pressed(self, _keys, key, _code, mods):
-        if not self.current or self.get_visible_dialog():
+        pane = self.current
+        if not pane or self.get_visible_dialog():
             return False
         if self.search.get_visible() and self.get_focus() == self.entry.get_delegate():
             if key == Gdk.KEY_Escape:
@@ -489,7 +505,9 @@ class Window(Adw.ApplicationWindow):
                 return True
         if key == Gdk.KEY_F3 and not self.search.get_visible():
             return False
-        action = shortcut(key, mods)
+        # Custom terminal bindings must leave text fields and popovers alone.
+        extra = self.get_application().split_keys
+        action = shortcut(key, mods, extra if extra and self.get_focus() == pane.term else None)
         if isinstance(action, int):
             if action < len(self.pages):
                 self.tabs.set_selected_page(self.tabs.get_nth_page(action))
@@ -529,8 +547,6 @@ class Window(Adw.ApplicationWindow):
         elif key == "close-tab":
             self.tabs.close_page(tab.page)
         elif key == "undo" and app.undo:
-            from .arrangements import validated
-
             previous = validated(self.settings, {"tabs": [app.undo.pop()]})
             self.new_tab(spec=previous["tabs"][0])
         elif key == "rename":
@@ -542,7 +558,7 @@ class Window(Adw.ApplicationWindow):
                     self.refresh()
 
             entry_dialog(self, key, tab.title, "save", rename)
-        elif key in ("split-right", "split-down"):
+        elif key in SPLITS:
             self.tab.split(key == "split-right")
         elif key == "maximize":
             self.tab.maximize()
@@ -587,8 +603,6 @@ class Window(Adw.ApplicationWindow):
         elif key == "tmux":
             self.new_tab(argv=["tmux", "new-session", "-c", pane.cwd()])
         elif key in ("quick", "settings", "shortcuts", "save-layout", "restore-layout"):
-            from . import dialogs
-
             dialogs.show(self, key)
 
     def build_search(self):

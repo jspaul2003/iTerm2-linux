@@ -1,5 +1,8 @@
 """Route terminal shortcuts at capture time, before VTE consumes them."""
 
+import json
+
+from .profiles import write_json
 from .ui import Gdk, Gtk
 
 CS = "<Ctrl><Shift>"
@@ -56,6 +59,8 @@ SHIFT = Gdk.ModifierType.SHIFT_MASK
 CTRL = Gdk.ModifierType.CONTROL_MASK
 ALT = Gdk.ModifierType.ALT_MASK
 CMD = Gdk.ModifierType.SUPER_MASK
+META = Gdk.ModifierType.META_MASK
+SPLITS = ("split-right", "split-down")
 UNSHIFTED = {
     Gdk.KEY_braceleft: Gdk.KEY_bracketleft,
     Gdk.KEY_braceright: Gdk.KEY_bracketright,
@@ -65,14 +70,74 @@ UNSHIFTED = {
 }
 
 
-def shortcut(key, modifiers):
+def normalized(key, modifiers):
     mods = modifiers & Gtk.accelerator_get_default_mod_mask()
     key = Gdk.keyval_to_lower(key)
     if mods & SHIFT and key == Gdk.KEY_plus:
         mods &= ~SHIFT
-    key = UNSHIFTED.get(key, key)
+    # Some backends expose the Command key as Meta, or Meta + Super.
+    # Keep ordinary Ctrl+D (EOF) and Alt+D (delete word) for the shell.
+    if key == Gdk.KEY_d and mods & META:
+        mods = (mods & ~META) | CMD
+    return UNSHIFTED.get(key, key), mods
+
+
+def shortcut(key, modifiers, extra=None):
+    key, mods = normalized(key, modifiers)
     if key == Gdk.KEY_Tab and mods in (CTRL, CTRL | SHIFT):
         return "mru" if mods == CTRL else "mru-back"
     if mods in (ALT, CMD) and Gdk.KEY_1 <= key <= Gdk.KEY_9:
         return key - Gdk.KEY_1
-    return BINDINGS.get((key, mods))
+    return BINDINGS.get((key, mods)) or (extra.get((key, mods)) if extra else None)
+
+
+def split_candidate(key, mods):
+    # A misplaced click must never turn ordinary typing into a pane split.
+    return Gdk.KEY_a <= key <= Gdk.KEY_z and bool(mods & (CTRL | ALT | META | CMD))
+
+
+def load_splits(settings):
+    path = settings.base / "split-shortcuts.json"
+    try:
+        saved = json.loads(path.read_bytes())
+    except FileNotFoundError:
+        return {}
+    if not isinstance(saved, dict) or not saved.keys() <= set(SPLITS):
+        raise ValueError(path)
+    result = {}
+    for action, accel in saved.items():
+        if (
+            not isinstance(accel, str)
+            or len(accel) > 96
+            or not accel.isascii()
+            or not accel.isprintable()
+        ):
+            raise ValueError(path)
+        ok, key, mods = Gtk.accelerator_parse(accel)
+        combo = normalized(key, mods)
+        if not ok or not split_candidate(*combo) or shortcut(*combo, result):
+            raise ValueError(path)
+        result[combo] = action
+    return result
+
+
+def save_split(settings, action, combo):
+    # The standalone recorder can coexist with other windows. Read before
+    # writing and keep this independent of profile and appearance changes.
+    current = load_splits(settings)
+    if action not in SPLITS:
+        raise ValueError(action)
+    saved = {key: name for key, name in current.items() if name != action}
+    if combo:
+        combo = normalized(*combo)
+        other = shortcut(*combo, saved)
+        if not split_candidate(*combo) or (other and other != action):
+            raise ValueError(Gtk.accelerator_get_label(*combo))
+        if not other:
+            saved[combo] = action
+    if saved != current:
+        write_json(
+            settings.base / "split-shortcuts.json",
+            {name: Gtk.accelerator_name(*key) for key, name in saved.items()},
+        )
+    return saved

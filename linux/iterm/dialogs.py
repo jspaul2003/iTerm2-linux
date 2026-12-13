@@ -4,7 +4,7 @@ from functools import partial
 from pathlib import Path
 
 from . import arrangements
-from .keys import KEYS
+from .keys import ALT, CTRL, KEYS, SPLITS, load_splits, normalized, save_split, shortcut, split_candidate
 from .profiles import plain
 from .quick import score, tmux_sessions
 from .session import display_path, process_name
@@ -197,10 +197,129 @@ def settings(window):
     sheet.present(window)
 
 
+def split_labels(action, extra=None):
+    labels = [Gtk.accelerator_get_label(*Gtk.accelerator_parse(a)[1:]) for a in KEYS[action]]
+    if extra:
+        labels.extend(
+            Gtk.accelerator_get_label(*combo) for combo, name in extra.items() if name == action
+        )
+    return "   /   ".join(labels)
+
+
+def edit_split(window, action, refresh=None):
+    app = window.get_application()
+    try:
+        app.split_keys = load_splits(window.settings)
+    except (OSError, ValueError, RecursionError) as exc:
+        alert(window, "error", exc)
+        return
+
+    sheet = Adw.AlertDialog.new(tr(action), tr("recording") + "…")
+    sheet.add_response("cancel", tr("cancel"))
+    sheet.set_close_response("cancel")
+    if action in app.split_keys.values():
+        sheet.add_response("reset", tr("reset-shortcut"))
+    sheet.add_response("save", tr("save"))
+    sheet.set_response_enabled("save", False)
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+    received = Adw.ShortcutLabel(halign=Gtk.Align.CENTER, visible=False)
+    box.append(received)
+    box.append(
+        Gtk.Label(
+            label=tr("defaults") + "  ·  " + split_labels(action),
+            wrap=True,
+            justify=Gtk.Justification.CENTER,
+            css_classes=["dim-label"],
+        )
+    )
+    sheet.set_extra_child(box)
+    pending = None
+
+    def record(_controller, key, _code, state):
+        nonlocal pending
+        if key in (
+            Gdk.KEY_Tab,
+            Gdk.KEY_ISO_Left_Tab,
+            Gdk.KEY_Escape,
+            Gdk.KEY_Return,
+            Gdk.KEY_KP_Enter,
+            Gdk.KEY_space,
+        ) or not Gdk.keyval_to_unicode(key):
+            return False
+        # Show the actual modifier, even if it maps to a built-in alias.
+        raw = (Gdk.keyval_to_lower(key), state & Gtk.accelerator_get_default_mod_mask())
+        received.set_accelerator(Gtk.accelerator_name(*raw))
+        received.set_visible(True)
+        combo = normalized(*raw)
+        pending = None
+        details = tr("no-shortcut")
+        if split_candidate(*combo):
+            other = shortcut(*combo, app.split_keys)
+            if other and other != action:
+                details = "⚠  " + tr(other)
+            else:
+                pending = combo
+                details = tr("confirm-shortcut")
+                if combo[1] in (CTRL, ALT):
+                    name = Gtk.accelerator_get_label(*raw)
+                    if combo == (Gdk.KEY_d, CTRL):
+                        name += " (EOF)"
+                    details = tr("common-shortcut").replace("%@", name)
+        sheet.set_body(details)
+        sheet.set_response_enabled("save", pending is not None)
+        sheet.set_response_appearance(
+            "save",
+            Adw.ResponseAppearance.SUGGESTED
+            if pending and combo[1] not in (CTRL, ALT)
+            else Adw.ResponseAppearance.DEFAULT,
+        )
+        return True
+
+    def finish(_sheet, answer):
+        if answer != "reset" and (answer != "save" or pending is None):
+            return
+        try:
+            app.split_keys = save_split(window.settings, action, None if answer == "reset" else pending)
+        except (OSError, ValueError, RecursionError) as exc:
+            alert(window, "save-failed", exc)
+            return
+        if refresh:
+            refresh()
+        else:
+            window.toast("✓  " + tr(action))
+
+    keys = Gtk.EventControllerKey()
+    keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+    scoped_signals(sheet)(keys, "key-pressed", record)
+    sheet.add_controller(keys)
+    sheet.connect("response", finish)
+    sheet.present(window)
+
+
 def shortcuts(window):
     table = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
     table.add_css_class("quick")
+    splits = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, margin_bottom=8)
+    splits.add_css_class("boxed-list")
+    table.append(splits)
+    rows = {}
+
+    def refresh():
+        for action, row in rows.items():
+            row.set_subtitle(split_labels(action, window.get_application().split_keys))
+
+    def edit(_row, action):
+        edit_split(window, action, refresh)
+
+    for key in SPLITS:
+        row = Adw.ActionRow(title=tr(key), activatable=True, use_markup=False)
+        row.add_suffix(Gtk.Image(icon_name="document-edit-symbolic", tooltip_text=tr("change-shortcut")))
+        splits.append(row)
+        rows[key] = row
+    refresh()
     for key, combos in KEYS.items():
+        if key in SPLITS:
+            continue
         row = Gtk.Box(spacing=12)
         row.add_css_class("shortcut-row")
         row.append(label(label=tr(key), hexpand=True, xalign=0))
@@ -215,7 +334,10 @@ def shortcuts(window):
         table.append(row)
     scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
     scroll.set_child(table)
-    dialog(window, "shortcuts", scroll, 570, 625)
+    sheet = dialog(window, "shortcuts", scroll, 570, 625)
+    bind = scoped_signals(sheet)
+    for key, row in rows.items():
+        bind(row, "activated", edit, key)
 
 
 def save_layout(window):

@@ -36,6 +36,11 @@ def parser():
     group = cli.add_mutually_exclusive_group()
     group.add_argument("-t", "--tab", action="store_true", help="open a tab in the active window")
     group.add_argument("-n", "--new-window", action="store_true", help="open a new window")
+    group.add_argument(
+        "--bind-split",
+        action="store_true",
+        help="open a separate terminal and set the side-by-side split shortcut",
+    )
     cli.add_argument("-d", "--working-directory", metavar="DIR", help="initial directory")
     cli.add_argument("-p", "--profile", help="iTerm2 profile or color preset")
     cli.add_argument("--list-profiles", action="store_true", help="list available profiles and exit")
@@ -96,7 +101,7 @@ def main():
         print("\n".join(Settings(opts.suite).names))
         return
     try:
-        from .ui import Adw, Gdk, Gtk, Vte
+        from .ui import Adw, Gdk, Gio, Gtk, Vte
         from .window import App
     except (ImportError, ValueError, AttributeError) as exc:
         sys.exit(f"{exc}\nRequires python3-gobject, gtk4, libadwaita and vte291-gtk4.")
@@ -115,6 +120,9 @@ def main():
 
         app_id += ".s" + hashlib.sha256(opts.suite.encode()).hexdigest()[:16]
     app = App(app_id, opts.suite)
+    if opts.bind_split:
+        # An older process may still own the bus name and have live shells.
+        app.set_flags(app.get_flags() | Gio.ApplicationFlags.NON_UNIQUE)
     # Send parsed arguments, including the caller's cwd, to the primary
     # instance. Programs after -e may have their own GTK and GIO switches.
     sys.exit(app.run(["iterm2", json.dumps(vars(opts))]))

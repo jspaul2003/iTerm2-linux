@@ -35,7 +35,7 @@ for name in ["TMUX", "TMUX_PANE", "SSH_AUTH_SOCK", "BASH_ENV", "PROMPT_COMMAND",
 
 from iterm import arrangements, dialogs
 from iterm.identity import APP_ID
-from iterm.keys import CMD, CTRL, SHIFT
+from iterm.keys import CMD, CTRL, META, SHIFT, load_splits
 from iterm.profiles import Settings
 from iterm.quick import tmux_sessions
 from iterm.ui import Adw, Gdk, GLib, Gtk, Vte, tr
@@ -225,6 +225,77 @@ class Desktop(unittest.TestCase):
         self.assertIs(w.current, first)
         first.term.feed_child(b"printf '\\x73urvived\\n'\n")
         wait(lambda: "survived" in content(first), "surviving pane")
+
+    def test_meta_d_and_shift_d_split_in_the_right_direction(self):
+        w = self.w
+        self.press("d", META)
+        ready(w.current)
+        split = w.tab.root.get_first_child()
+        self.assertEqual(split.get_orientation(), Gtk.Orientation.HORIZONTAL)
+        self.press("D", META | SHIFT)
+        ready(w.current)
+        self.assertEqual(split.get_end_child().get_orientation(), Gtk.Orientation.VERTICAL)
+        self.assertEqual(len(w.tab.panes), 3)
+
+    def test_split_shortcut_record_cancel_save_and_reset(self):
+        w = self.w
+        path = w.settings.base / "split-shortcuts.json"
+        self.addCleanup(app.reload_splits)
+        self.addCleanup(path.unlink, missing_ok=True)
+
+        def capture(letter, mods):
+            sheet = w.get_visible_dialog()
+            controller = next(
+                c
+                for c in sheet.observe_controllers()
+                if isinstance(c, Gtk.EventControllerKey)
+                and c.get_propagation_phase() == Gtk.PropagationPhase.CAPTURE
+            )
+            self.assertTrue(controller.emit("key-pressed", ord(letter), 0, mods))
+            return sheet.get_response_enabled("save")
+
+        dialogs.edit_split(w, "split-right")
+        self.assertTrue(capture("d", CMD))
+        self.assertFalse(capture("d", 0))
+        self.assertFalse(capture("T", CTRL | SHIFT))
+        self.assertIn(tr("new-tab"), w.get_visible_dialog().get_body())
+        self.assertTrue(capture("d", CTRL))
+        self.assertIn("EOF", w.get_visible_dialog().get_body())
+        response(w, "cancel")
+        self.assertFalse(path.exists())
+        self.assertFalse(w.key_pressed(None, Gdk.KEY_d, 0, CTRL))
+
+        self.press("?", CTRL | SHIFT)
+        shortcuts = w.get_visible_dialog()
+        right, down = descendants(shortcuts, Adw.ActionRow)
+        default = right.get_subtitle()
+        right.emit("activated")
+        self.assertEqual(w.get_visible_dialog().get_heading(), tr("split-right"))
+        self.assertTrue(capture("d", CTRL))
+        editor = w.get_visible_dialog()
+        editor.set_close_response("save")
+        editor.close()
+        wait(lambda: w.get_visible_dialog() is shortcuts, "saved shortcut")
+        self.assertNotEqual(default, right.get_subtitle())
+        self.assertEqual(load_splits(w.settings), {(Gdk.KEY_d, CTRL): "split-right"})
+        down.emit("activated")
+        self.assertFalse(capture("d", CTRL))
+        w.get_visible_dialog().close()
+        wait(lambda: w.get_visible_dialog() is shortcuts, "dismiss second editor")
+        shortcuts.close()
+        wait(lambda: w.get_focus() == w.current.term, "restore terminal focus")
+        self.assertEqual(len(w.tab.panes), 1)
+        self.press("d", CTRL)
+        ready(w.current)
+        self.assertEqual(len(w.tab.panes), 2)
+        self.assertEqual(w.tab.root.get_first_child().get_orientation(), Gtk.Orientation.HORIZONTAL)
+        self.press("F", CTRL | SHIFT)
+        self.assertFalse(w.key_pressed(None, Gdk.KEY_d, 0, CTRL))
+        self.press(Gdk.KEY_Escape)
+        dialogs.edit_split(w, "split-right")
+        response(w, "reset")
+        self.assertFalse(load_splits(w.settings))
+        self.assertFalse(w.key_pressed(None, Gdk.KEY_d, 0, CTRL))
 
     def test_balance_three_columns(self):
         w = self.w

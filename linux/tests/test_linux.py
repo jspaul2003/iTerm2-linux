@@ -15,7 +15,7 @@ APP = BASE / "build/iterm2"
 sys.path.insert(0, str(APP))
 
 from iterm import arrangements, data
-from iterm.keys import ALT, CMD, CTRL, SHIFT, shortcut
+from iterm.keys import ALT, CMD, CTRL, META, SHIFT, load_splits, save_split, shortcut
 from iterm.profiles import COLORS, PRESETS, Settings
 from iterm.quick import score
 from iterm.tabs import neighbor
@@ -158,11 +158,15 @@ class Behaviors(Sandbox):
         for letter in "acdefgjklnorstuvwz":
             self.assertIsNone(shortcut(ord(letter), CTRL))
         self.assertIsNone(shortcut(Gdk.KEY_Left, ALT))
+        self.assertIsNone(shortcut(Gdk.KEY_d, ALT))
         self.assertIsNone(shortcut(Gdk.KEY_Return, 0))
 
     def test_mac_and_linux_bindings(self):
         for key, state, action in (
             ("d", CMD, "split-right"),
+            ("d", META, "split-right"),
+            ("D", META | SHIFT, "split-down"),
+            ("D", META | CMD | Gdk.ModifierType.LOCK_MASK, "split-right"),
             ("D", CMD | SHIFT, "split-down"),
             ("D", CTRL | SHIFT, "split-right"),
             ("E", CTRL | SHIFT, "split-down"),
@@ -178,6 +182,42 @@ class Behaviors(Sandbox):
             self.assertEqual(shortcut(ord(key), state), action)
         self.assertEqual(shortcut(Gdk.KEY_ISO_Left_Tab, CTRL | SHIFT), "mru-back")
         self.assertEqual(shortcut(Gdk.KEY_Return, CMD | SHIFT), "maximize")
+
+    def test_split_aliases_are_explicit_and_preserve_builtins(self):
+        ctrl_d = (Gdk.KEY_d, CTRL)
+        alt_d = (Gdk.KEY_d, ALT)
+        self.assertFalse(load_splits(self.settings))
+        save_split(self.settings, "split-right", ctrl_d)
+        save_split(self.settings, "split-down", alt_d)
+        saved = load_splits(Settings("tests"))
+        self.assertEqual(shortcut(*ctrl_d, saved), "split-right")
+        self.assertEqual(shortcut(*alt_d, saved), "split-down")
+        self.assertEqual(shortcut(Gdk.KEY_D, CTRL | SHIFT, saved), "split-right")
+        self.assertEqual(shortcut(Gdk.KEY_D, CMD | SHIFT, saved), "split-down")
+        self.assertFalse(load_splits(Settings()))
+        for invalid in (ctrl_d, (Gdk.KEY_d, 0), (Gdk.KEY_D, SHIFT), (Gdk.KEY_t, CMD), (Gdk.KEY_d, META)):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                save_split(self.settings, "split-down", invalid)
+        self.assertEqual(load_splits(self.settings), saved)
+        self.assertEqual(save_split(self.settings, "split-right", None), {alt_d: "split-down"})
+        self.assertEqual(save_split(self.settings, "split-down", (Gdk.KEY_D, CMD | SHIFT)), {})
+        self.assertFalse(self.settings.path.exists())
+
+    def test_invalid_split_shortcuts_are_preserved(self):
+        path = self.settings.base / "split-shortcuts.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        for value in (
+            [],
+            {"close": "<Control>d"},
+            {"split-down": "d"},
+            {"split-right": "<Super>t"},
+            {"split-right": "<Control>d", "split-down": "<Control>d"},
+        ):
+            with self.subTest(value=value):
+                path.write_text(json.dumps(value))
+                with self.assertRaises(ValueError):
+                    save_split(self.settings, "split-right", None)
+                self.assertEqual(json.loads(path.read_text()), value)
 
     def test_neighbor_prefers_recent_adjacent_pane_and_wraps(self):
         class Pane:
@@ -281,6 +321,7 @@ class Behaviors(Sandbox):
         for args in (
             ["-e"],
             ["-suite", "../bad"],
+            ["--bind-split", "--tab"],
             ["-d", str(self.home / "missing")],
             ["-d", "~missing_user_xyz/foo"],
             ["--import-profile", "~missing_user_xyz/bar"],

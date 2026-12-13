@@ -19,7 +19,9 @@ help:
 	  'make -C linux test          Run the headless tests.' \
 	  'make -C linux test-wayland  Test in a private session using mutter and dbus-daemon.' \
 	  'make -C linux test-gui      Use xorg-x11-server-Xvfb, xorg-x11-xauth and dbus-daemon.' \
-	  'Open iTerm2 (Linux) from the app menu or run iterm2 --help.'
+	  'Open iTerm2 (Linux) from the app menu or run iterm2 --help.' \
+	  'Use iterm2 --bind-split to see which shortcut reaches the terminal.' \
+	  'Ctrl+Shift+/ opens Shortcuts to edit or reset either split direction.'
 
 $(APP): build.py $(wildcard iterm/*.py) iterm/terminal.css ../plists/ColorPresets.plist \
         ../plists/DefaultBookmark.plist ../plists/SmartSelectionRules.plist \
