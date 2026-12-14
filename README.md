@@ -1,8 +1,121 @@
 <div align="center">
 
-# iTerm2
+# iTerm2 for Linux
 
-### macOS Terminal Replacement
+**[Install on Linux](#install-on-linux)** • **[Shortcuts](#keyboard-shortcuts)** • **[Linux issues](https://github.com/jspaul2003/iTerm2-linux/issues)** • **[macOS](#iterm2-for-macos)**
+
+</div>
+
+This experimental [Linux port](linux/) brings tabs, split panes, search and
+[iTerm2](https://github.com/gnachman/iTerm2) color presets to Wayland and X11.
+It uses GTK 4, libadwaita and VTE.
+
+## Install on Linux
+
+Install the packages for your distribution. The build uses the system Python.
+You can skip the macOS setup and submodules.
+
+**Fedora 44**
+
+```bash
+sudo dnf install git make python3-gobject gtk4 libadwaita vte291-gtk4
+```
+
+**Ubuntu 26.04 LTS**
+
+```bash
+sudo apt update
+sudo apt install ca-certificates git make python3-gi \
+  gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-vte-3.91
+```
+
+**Build and launch**
+
+On either distribution, run these commands as your regular user in a graphical session.
+
+```bash
+git clone --depth 1 https://github.com/jspaul2003/iTerm2-linux.git
+cd iTerm2-linux
+make -C linux install
+~/.local/bin/iterm2
+```
+
+After installation, open **iTerm2 (Linux)** from the applications menu or run
+`iterm2` if `~/.local/bin` is on your `PATH`.
+
+- To try the app before installing, run `make -C linux run` from the cloned
+  repository. This uses separate settings.
+- On other distributions, run `make -C linux` followed by
+  `linux/build/iterm2 --check` to check your desktop libraries before installing.
+  Older versions of GTK, libadwaita or VTE may lack required features.
+
+## Using iTerm2 on Linux
+
+### Keyboard shortcuts
+
+| Action | Default shortcut |
+| --- | --- |
+| Open a tab | `Ctrl+Shift+T` |
+| Split right | `Ctrl+Shift+D` |
+| Split below | `Ctrl+Shift+E` |
+| Move between panes | `Ctrl+Alt+Arrow` |
+| Close the active pane | `Ctrl+Shift+W` |
+| Find text | `Ctrl+Shift+F` |
+| Open Quickly | `Ctrl+Shift+O` |
+| View or edit shortcuts | `Ctrl+Shift+/` |
+
+To match the Mac split shortcuts with **Ctrl** in place of **⌘**, open
+**Shortcuts** with `Ctrl+Shift+/`.
+
+1. Select **Split Vertically**, press `Ctrl+D` and click **Save** to split right.
+2. Select **Split Horizontally**, press `Ctrl+Shift+D` and click **Save** to split below.
+
+This overrides the shell’s `Ctrl+D` shortcut for end of input (EOF). To undo a
+binding, select its row again and click **Reset to Default**.
+
+### Profiles and sessions
+
+- Press `Ctrl+,` and choose **Import…** under **Profiles** to load a Mac
+  `.itermcolors`, `.json` or `.plist` file. The importer reads colors, font,
+  cursor and scrollback settings and skips commands and triggers.
+- Save a window arrangement with `Ctrl+Shift+S` and restore it with
+  `Ctrl+Shift+L`. Restored panes start fresh shells.
+- To keep jobs running, install `tmux` and run `~/.local/bin/iterm2 --tmux work`.
+  Run the same command to reattach to the session.
+
+The Linux port uses regular tmux sessions. Native `tmux -CC` integration,
+inline images and the macOS scripting API are unavailable.
+
+### Update or uninstall
+
+From the repository root, run `git pull --ff-only` followed by `make -C linux install`
+to update. Run `make -C linux uninstall` to remove the launcher, icon and executable.
+Your settings stay in `~/.config/iterm2-linux/` by default.
+
+<details>
+<summary>Running the Linux tests</summary>
+
+Run `make -C linux test` from the repository root to build and run the headless
+tests. On Fedora with Mutter and `dbus-daemon`, `make -C linux test-wayland`
+runs the GUI tests in a private Wayland session.
+
+On Ubuntu 26.04, `xvfb-run` rejects the `-d` option in the `test-gui` target.
+After the headless tests, use `-a` to select a free X display.
+
+```bash
+sudo apt install xvfb xauth dbus-daemon
+xvfb-run -a -s '-screen 0 1440x960x24' dbus-run-session -- \
+  env GTK_A11Y=none GSK_RENDERER=cairo GDK_DEBUG=no-portals G_DEBUG=fatal-criticals \
+  /usr/bin/python3 -I -B linux/tests/gui.py -suite "$(basename "$PWD")"
+```
+
+</details>
+
+---
+
+<div align="center">
+
+## iTerm2 for macOS
 
 ![Version](https://img.shields.io/badge/version-3.6-blue.svg)
 ![Platform](https://img.shields.io/badge/platform-macOS-lightgrey.svg)
@@ -37,7 +150,7 @@ iTerm2 is a powerful terminal emulator for macOS that brings the terminal into t
 
 ---
 
-## Installation
+## macOS installation
 
 ### Download
 
