@@ -4,7 +4,18 @@ from functools import partial
 from pathlib import Path
 
 from . import arrangements
-from .keys import ALT, CTRL, KEYS, SPLITS, load_splits, normalized, save_split, shortcut, split_candidate
+from .keys import (
+    ALT,
+    CTRL,
+    KEYS,
+    SPLITS,
+    load_splits,
+    normalized,
+    save_split,
+    split_accels,
+    split_candidate,
+    split_owner,
+)
 from .profiles import plain
 from .quick import score, tmux_sessions
 from .session import display_path, process_name
@@ -198,18 +209,15 @@ def settings(window):
 
 
 def split_labels(action, extra=None):
-    labels = [Gtk.accelerator_get_label(*Gtk.accelerator_parse(a)[1:]) for a in KEYS[action]]
-    if extra:
-        labels.extend(
-            Gtk.accelerator_get_label(*combo) for combo, name in extra.items() if name == action
-        )
-    return "   /   ".join(labels)
+    return "   /   ".join(
+        Gtk.accelerator_get_label(*Gtk.accelerator_parse(a)[1:]) for a in split_accels(action, extra)
+    )
 
 
 def edit_split(window, action, refresh=None):
     app = window.get_application()
     try:
-        app.split_keys = load_splits(window.settings)
+        app.set_splits(load_splits(window.settings))
     except (OSError, ValueError, RecursionError) as exc:
         alert(window, "error", exc)
         return
@@ -254,7 +262,7 @@ def edit_split(window, action, refresh=None):
         pending = None
         details = tr("no-shortcut")
         if split_candidate(*combo):
-            other = shortcut(*combo, app.split_keys)
+            other = split_owner(combo, app.split_keys)
             if other and other != action:
                 details = "⚠  " + tr(other)
             else:
@@ -279,7 +287,7 @@ def edit_split(window, action, refresh=None):
         if answer != "reset" and (answer != "save" or pending is None):
             return
         try:
-            app.split_keys = save_split(window.settings, action, None if answer == "reset" else pending)
+            app.set_splits(save_split(window.settings, action, None if answer == "reset" else pending))
         except (OSError, ValueError, RecursionError) as exc:
             alert(window, "save-failed", exc)
             return
@@ -454,11 +462,8 @@ def open_quickly(window):
         "balance",
     ):
         if window.lookup_action(key).get_enabled():
-            accel = (
-                Gtk.accelerator_get_label(*Gtk.accelerator_parse(KEYS[key][0])[1:])
-                if key in KEYS
-                else ""
-            )
+            keys = split_accels(key, app.split_keys) if key in SPLITS else KEYS.get(key)
+            accel = Gtk.accelerator_get_label(*Gtk.accelerator_parse(keys[0])[1:]) if keys else ""
             entries.append((tr(key), accel, "go-next", partial(window.perform, key)))
     for name in window.settings.names:
         entries.append(

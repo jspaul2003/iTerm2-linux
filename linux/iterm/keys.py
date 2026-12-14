@@ -61,6 +61,9 @@ ALT = Gdk.ModifierType.ALT_MASK
 CMD = Gdk.ModifierType.SUPER_MASK
 META = Gdk.ModifierType.META_MASK
 SPLITS = ("split-right", "split-down")
+# Only the two Linux split accelerators can move between split actions.
+# The Mac equivalents and shortcuts for other actions stay reserved.
+LINUX_SPLITS = {tuple(Gtk.accelerator_parse(KEYS[action][0])[1:]) for action in SPLITS}
 UNSHIFTED = {
     Gdk.KEY_braceleft: Gdk.KEY_bracketleft,
     Gdk.KEY_braceright: Gdk.KEY_bracketright,
@@ -82,13 +85,37 @@ def normalized(key, modifiers):
     return UNSHIFTED.get(key, key), mods
 
 
-def shortcut(key, modifiers, extra=None):
+def shortcut(key, modifiers, extra=None, *, terminal=True):
     key, mods = normalized(key, modifiers)
     if key == Gdk.KEY_Tab and mods in (CTRL, CTRL | SHIFT):
         return "mru" if mods == CTRL else "mru-back"
     if mods in (ALT, CMD) and Gdk.KEY_1 <= key <= Gdk.KEY_9:
         return key - Gdk.KEY_1
-    return BINDINGS.get((key, mods)) or (extra.get((key, mods)) if extra else None)
+    combo = (key, mods)
+    if extra and (terminal or combo in LINUX_SPLITS) and combo in extra:
+        return extra[combo]
+    return BINDINGS.get(combo)
+
+
+def split_owner(combo, extra):
+    """The recorder may move a Linux default, but never steal a saved shortcut."""
+    if combo in LINUX_SPLITS:
+        return extra.get(combo)
+    return shortcut(*combo, extra)
+
+
+def split_accels(action, extra=None, *, terminal=True):
+    """List active shortcuts, keeping shell overrides out of GTK text fields."""
+    if not extra:
+        return KEYS[action]
+    custom = [
+        Gtk.accelerator_name(*combo)
+        for combo, name in extra.items()
+        if name == action and (terminal or combo in LINUX_SPLITS)
+    ]
+    return custom + [
+        accel for accel in KEYS[action] if tuple(Gtk.accelerator_parse(accel)[1:]) not in extra
+    ]
 
 
 def split_candidate(key, mods):
@@ -115,7 +142,7 @@ def load_splits(settings):
             raise ValueError(path)
         ok, key, mods = Gtk.accelerator_parse(accel)
         combo = normalized(key, mods)
-        if not ok or not split_candidate(*combo) or shortcut(*combo, result):
+        if not ok or not split_candidate(*combo) or split_owner(combo, result):
             raise ValueError(path)
         result[combo] = action
     return result
@@ -130,10 +157,10 @@ def save_split(settings, action, combo):
     saved = {key: name for key, name in current.items() if name != action}
     if combo:
         combo = normalized(*combo)
-        other = shortcut(*combo, saved)
+        other = split_owner(combo, saved)
         if not split_candidate(*combo) or (other and other != action):
             raise ValueError(Gtk.accelerator_get_label(*combo))
-        if not other:
+        if BINDINGS.get(combo) != action:
             saved[combo] = action
     if saved != current:
         write_json(

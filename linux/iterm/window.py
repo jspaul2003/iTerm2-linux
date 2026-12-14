@@ -11,7 +11,7 @@ from pathlib import Path
 from . import data, dialogs, git_state
 from .arrangements import validated
 from .identity import APP_ID
-from .keys import KEYS, SHIFT, SPLITS, load_splits, shortcut
+from .keys import KEYS, SHIFT, SPLITS, load_splits, shortcut, split_accels
 from .profiles import Settings, plain
 from .session import display_path
 from .tabs import Tab, balance
@@ -54,21 +54,28 @@ class App(Adw.Application):
         # as any pane or signal holds a weak reference to them.
         self.controllers = set()
         self.prefs = Settings(suite)
-        self.reload_splits()
+        self.split_keys = {}
         self.worker = ThreadPoolExecutor(2, thread_name_prefix="iterm-git")
         self.undo = deque(maxlen=15)
         GLib.set_application_name("iTerm2")
         GLib.set_prgname(APP_ID)
+
+    def set_splits(self, bindings):
+        if self.split_keys == bindings:
+            return
+        self.split_keys = bindings
+        for action in SPLITS:
+            self.set_accels_for_action("win." + action, split_accels(action, bindings, terminal=False))
 
     def reload_splits(self, window=None, _prop=None):
         # A separate shortcut editor can update bindings while this app is open.
         if window and not window.is_active():
             return
         try:
-            self.split_keys = load_splits(self.prefs)
+            self.set_splits(load_splits(self.prefs))
         except (OSError, ValueError, RecursionError):
             # Fail open for shell input. Editing reports the original error.
-            self.split_keys = {}
+            self.set_splits({})
 
     def do_window_added(self, window):
         Adw.Application.do_window_added(self, window)
@@ -92,6 +99,7 @@ class App(Adw.Application):
             # Let full-screen applications receive F3 outside Find.
             shortcuts = [a for a in accels if not a.endswith("F3")]
             self.set_accels_for_action("win." + name, shortcuts)
+        self.reload_splits()
         self.theme()
 
     def theme(self):
@@ -507,7 +515,7 @@ class Window(Adw.ApplicationWindow):
             return False
         # Custom terminal bindings must leave text fields and popovers alone.
         extra = self.get_application().split_keys
-        action = shortcut(key, mods, extra if extra and self.get_focus() == pane.term else None)
+        action = shortcut(key, mods, extra, terminal=not extra or self.get_focus() == pane.term)
         if isinstance(action, int):
             if action < len(self.pages):
                 self.tabs.set_selected_page(self.tabs.get_nth_page(action))

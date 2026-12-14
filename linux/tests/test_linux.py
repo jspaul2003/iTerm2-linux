@@ -203,6 +203,25 @@ class Behaviors(Sandbox):
         self.assertEqual(save_split(self.settings, "split-down", (Gdk.KEY_D, CMD | SHIFT)), {})
         self.assertFalse(self.settings.path.exists())
 
+    def test_linux_control_pair_preserves_mac_split_directions(self):
+        save_split(self.settings, "split-right", (Gdk.KEY_d, CTRL))
+        save_split(self.settings, "split-down", (Gdk.KEY_D, CTRL | SHIFT))
+        saved = load_splits(Settings("tests"))
+        for modifier, key, expected in ((0, Gdk.KEY_d, "split-right"), (SHIFT, Gdk.KEY_D, "split-down")):
+            self.assertEqual(shortcut(key, CTRL | modifier, saved), expected)
+            self.assertEqual(shortcut(key, CMD | modifier, saved), expected)
+        self.assertEqual(
+            shortcut(Gdk.KEY_d, CTRL | SHIFT | Gdk.ModifierType.LOCK_MASK, saved), "split-down"
+        )
+        self.assertEqual(shortcut(Gdk.KEY_e, CTRL | SHIFT, saved), "split-down")
+        self.assertIsNone(shortcut(Gdk.KEY_d, CTRL, saved, terminal=False))
+        self.assertEqual(shortcut(Gdk.KEY_D, CTRL | SHIFT, saved, terminal=False), "split-down")
+        with self.assertRaises(ValueError):
+            save_split(self.settings, "split-right", (Gdk.KEY_d, CTRL | SHIFT))
+        self.assertEqual(load_splits(self.settings), saved)
+        reset = save_split(self.settings, "split-down", None)
+        self.assertEqual(shortcut(Gdk.KEY_D, CTRL | SHIFT, reset), "split-right")
+
     def test_invalid_split_shortcuts_are_preserved(self):
         path = self.settings.base / "split-shortcuts.json"
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -212,6 +231,7 @@ class Behaviors(Sandbox):
             {"split-down": "d"},
             {"split-right": "<Super>t"},
             {"split-right": "<Control>d", "split-down": "<Control>d"},
+            {"split-right": "<Control><Shift>d", "split-down": "<Shift><Control>d"},
         ):
             with self.subTest(value=value):
                 path.write_text(json.dumps(value))

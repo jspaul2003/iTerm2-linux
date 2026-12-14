@@ -21,7 +21,9 @@ help:
 	  'make -C linux test-gui      Use xorg-x11-server-Xvfb, xorg-x11-xauth and dbus-daemon.' \
 	  'Open iTerm2 (Linux) from the app menu or run iterm2 --help.' \
 	  'Use iterm2 --bind-split to see which shortcut reaches the terminal.' \
-	  'Ctrl+Shift+/ opens Shortcuts to edit or reset either split direction.'
+	  'Ctrl+Shift+/ opens Shortcuts to edit or reset either split direction.' \
+	  'For Mac-style splits using Control, assign Ctrl+D to Split Vertically' \
+	  'and Ctrl+Shift+D to Split Horizontally. Ctrl+D then takes over shell EOF.'
 
 $(APP): build.py $(wildcard iterm/*.py) iterm/terminal.css ../plists/ColorPresets.plist \
         ../plists/DefaultBookmark.plist ../plists/SmartSelectionRules.plist \
